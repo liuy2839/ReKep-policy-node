@@ -1,0 +1,30 @@
+{
+  "_comment": "Standalone MuJoCo Franka Panda profile: 7-DoF arm in end-effector mode + 1 gripper. Action order matches MujocoReKepEnv.execute_action: [x,y,z,qx,qy,qz,qw,gripper], where gripper -1=open, +1=close.",
+  "action_space": "ee",
+  "action_names": [
+    "ee_pose.0",
+    "ee_pose.1",
+    "ee_pose.2",
+    "ee_pose.3",
+    "ee_pose.4",
+    "ee_pose.5",
+    "ee_pose.6",
+    "gripper.0"
+  ],
+  "pose_action_names": [
+    "ee_pose.0",
+    "ee_pose.1",
+    "ee_pose.2",
+    "ee_pose.3",
+    "ee_pose.4",
+    "ee_pose.5",
+    "ee_pose.6"
+  ],
+  "arm_action_names": [],
+  "gripper_action_name": "gripper.0",
+  "gripper_open_value": -1.0,
+  "gripper_close_value": 1.0,
+  "hold_uncontrolled": true,
+  "bounds_min": [0.10, -0.50, 0.0],
+  "bounds_max": [0.85, 0.45, 1.20]
+}

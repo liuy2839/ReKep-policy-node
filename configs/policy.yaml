@@ -1,0 +1,63 @@
+# ReKep 策略默认配置。
+# 路径相对本文件；也可以用 REKEP_POLICY_CONFIG 指向另一份。
+
+policy:
+  # 默认任务指令；宿主可在 reset/set_instruction 时覆盖。
+  instruction: "pick the red cube and place it in the blue region"
+  # auto：有 VLM key 就用 VLM，否则用确定性模板；也可固定 template / vlm / cache
+  plan_source: auto
+  # 机器人动作命名映射（只描述机器人，不绑定 benchmark）
+  profile: profiles/franka_panda_ee.json
+
+perception:
+  # scene_objects：用观测里的物体位姿建中心关键点（无需深度/分割）
+  # dino：RGB + depth + camera_info → DINOv2 关键点（需要 torch 与本地权重）
+  backend: scene_objects
+  image_topic: image/head
+  depth_topic: depth/head
+  # 观测状态里末端位姿 / 臂关节的分量前缀
+  ee_pose_prefix: ee_pose
+  arm_prefix: arm_joint_state
+  movable_types: [rigid]
+  region_types: [geometry, articulation]
+  seed: 0
+
+execution:
+  # current：保持当前末端朝向；downward：朝下抓取；solver/grasp_solver：用求解器姿态
+  orientation_mode: current
+  # 宿主观测/动作的四元数顺序；求解器内部固定 xyzw，边界自动转换
+  quat_convention: xyzw
+  constraint_tolerance: 0.10
+  grasp_depth: 0.03
+  interpolate_pos_step_size: 0.05
+  interpolate_rot_step_size: 0.34
+  subgoal_sampling_maxfun: 2000
+  path_sampling_maxfun: 2000
+  minimizer_maxiter: 100
+  obstacle_radius: 0.06
+  waypoint_tol_m: 0.015
+  waypoint_max_hold: 8
+  waypoint_stride: 2
+  grasp_settle_max: 30
+  settle_max: 15
+  stage_frame_budget: 0
+  max_stages: 0
+  loop_plan: false
+  max_loops: 0
+  fast_mode: false
+  seed: 0
+
+# 产物（overlay 图、视频、VLM trace）
+artifact_dir: ../.rekep-artifacts
+# 固定计划回放目录（可选）；设置后 plan() 优先读它，不调用 VLM
+# cache_dir: ../.rekep-artifacts/plan_cache
+
+sim:
+  scene: ../assets/franka-panda/tabletop_panda.xml
+  width: 420
+  height: 320
+  max_frames: 900
+  video: true
+  # video_dir: ../.rekep-artifacts/videos
+  bounds_min: [0.10, -0.50, 0.0]
+  bounds_max: [0.85, 0.45, 1.20]

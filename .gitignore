@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# pip / build scratch (created in cwd on some Windows setups)
+pip-build-env-*/
+pip-ephem-wheel-cache-*/
+pip-metadata-*/
+pip-unpack-*/
+
+# Test caches
+.pytest_cache/
+
+# Test / run artifacts
+tests/.tmp/
+.rekep-artifacts/
+pytest-cache-files-*
+.pytest_cache/
+*.mp4
+*.png.tmp
+
+# Local config / secrets
+.env
+service.env

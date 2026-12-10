@@ -1,0 +1,38 @@
+[
+  {
+    "name": "red_cube",
+    "type": "rigid",
+    "position": [0.45, -0.15, 0.025],
+    "quat_wxyz": [1, 0, 0, 0]
+  },
+  {
+    "name": "blue_cube",
+    "type": "rigid",
+    "position": [0.55, 0.05, 0.025],
+    "quat_wxyz": [1, 0, 0, 0]
+  },
+  {
+    "name": "pen",
+    "type": "rigid",
+    "position": [0.50, -0.05, 0.02],
+    "quat_wxyz": [1, 0, 0, 0]
+  },
+  {
+    "name": "region_red",
+    "type": "geometry",
+    "position": [0.30, 0.20, 0.006],
+    "quat_wxyz": [1, 0, 0, 0]
+  },
+  {
+    "name": "region_blue",
+    "type": "geometry",
+    "position": [0.62, 0.20, 0.006],
+    "quat_wxyz": [1, 0, 0, 0]
+  },
+  {
+    "name": "region_holder",
+    "type": "geometry",
+    "position": [0.45, 0.15, 0.02],
+    "quat_wxyz": [1, 0, 0, 0]
+  }
+]

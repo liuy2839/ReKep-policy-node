@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rekep-policy-node"
+version = "0.1.0"
+description = "Standalone ReKep relational-keypoint manipulation policy (benchmark-agnostic)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+# 参考求解器（subgoal/path）用 numba JIT；不用求解器时（例如只做模板规划）不需要
+solver = ["numba>=0.58"]
+# VLM 约束生成：HTTP + 图像编码 + 输出解析
+vlm = ["requests>=2.28", "opencv-python-headless>=4.8", "parse"]
+# DINOv2 关键点提议（真实视觉感知）
+dino = [
+    "torch>=2.1",
+    "scikit-learn>=1.3",
+    "kmeans-pytorch",
+    "opencv-python-headless>=4.8",
+]
+# 独立 MuJoCo 运行器（碰撞/SDF 还需要 open3d + trimesh）
+sim = [
+    "mujoco>=3.1",
+    "opencv-python-headless>=4.8",
+    "imageio[ffmpeg]>=2.34",
+    "trimesh>=4.0",
+    "open3d>=0.18",
+    "numba>=0.58",
+]
+all = ["rekep-policy-node[solver,vlm,dino,sim]"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+rekep-policy-node = "rekep_policy.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+rekep_policy = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "slow: 需要 MuJoCo / 模型权重的重型测试",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100

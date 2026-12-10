@@ -1,0 +1,23 @@
+# Third-party notices
+
+## ReKep reference runtime
+
+`third_party/rekep-ref/` vendors the algorithm modules used by the policy:
+
+- upstream: `PhyAgentOS-rekep-real-plugin` (https://github.com/baiyu858/PhyAgentOS-rekep-real-plugin)
+- pinned commit: `c532a28ddd69809bbc63ac0604d72866582e047f`
+- license: MIT (see `third_party/rekep-ref/LICENSE`)
+
+Files: `keypoint_proposal.py`, `constraint_generation.py`, `path_solver.py`,
+`subgoal_solver.py`, `transform_utils.py`, `utils.py`, `vlm_client.py`,
+`vlm_query/prompt_template.txt`.
+
+Local change: `utils.py` imports `open3d` lazily inside
+`farthest_point_sampling()`, so the solver path does not require open3d.
+No algorithmic code was changed.
+
+## Franka Panda MuJoCo assets
+
+`assets/franka-panda/` comes from MuJoCo Menagerie (Franka Emika Panda) and
+retains its upstream `LICENSE`. It is used only by the optional standalone
+simulation runner.
