@@ -5,6 +5,7 @@
     python -m rekep_policy plan -i "..." -o obs.json     # 只推理（生成计划，不执行）
     python -m rekep_policy run  -i "..."                 # 在 MuJoCo 里独立跑一集
     python -m rekep_policy serve --port 8080             # 作为 HTTP 推理节点
+    python -m rekep_policy dora --config configs/policy.yaml  # 接入 Dora 数据流推理
 """
 
 from __future__ import annotations
@@ -57,6 +58,12 @@ def _build_parser() -> argparse.ArgumentParser:
     common(p_serve)
     p_serve.add_argument("--host", default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=8080)
+
+    p_dora = sub.add_parser("dora", help="接入 Dora 数据流进行推理（dora: 段配置）")
+    common(p_dora)
+    p_dora.add_argument(
+        "--check-config", action="store_true", help="离线校验配置与 profile，不连 Dora"
+    )
     return parser
 
 
@@ -214,6 +221,18 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_dora(args: argparse.Namespace) -> int:
+    import importlib
+
+    dora_main = importlib.import_module("rekep_policy.dora.main").main
+    argv: list[str] = []
+    if args.config:
+        argv.extend(["--config", args.config])
+    if args.check_config:
+        argv.append("--check-config")
+    return int(dora_main(argv))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
@@ -223,6 +242,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "plan": _cmd_plan,
         "run": _cmd_run,
         "serve": _cmd_serve,
+        "dora": _cmd_dora,
     }
     return int(commands[args.command](args))
 

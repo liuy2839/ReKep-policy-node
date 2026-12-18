@@ -28,6 +28,12 @@ dino = [
     "kmeans-pytorch",
     "opencv-python-headless>=4.8",
 ]
+# Dora 策略节点适配（Forge 消息可选：缺省走通用 JSON 编解码）
+dora = [
+    "dora-rs>=0.4.1",
+    "forge-msgs>=1.2.0,<2; python_version >= '3.11'",
+    "pyarrow>=14",
+]
 # 独立 MuJoCo 运行器（碰撞/SDF 还需要 open3d + trimesh）
 sim = [
     "mujoco>=3.1",
@@ -37,7 +43,7 @@ sim = [
     "open3d>=0.18",
     "numba>=0.58",
 ]
-all = ["rekep-policy-node[solver,vlm,dino,sim]"]
+all = ["rekep-policy-node[solver,vlm,dino,sim,dora]"]
 dev = ["pytest>=8"]
 
 [project.scripts]

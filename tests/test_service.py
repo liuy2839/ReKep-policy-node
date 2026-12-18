@@ -47,3 +47,10 @@ def test_reset_sets_instruction(monkeypatch):
     result = service.reset({"instruction": "stack the red cube on the blue cube"})
     assert result["instruction"] == "stack the red cube on the blue cube"
     assert service.state()["instruction"] == "stack the red cube on the blue cube"
+
+
+def test_service_assume_grasp_success_flag(monkeypatch):
+    monkeypatch.delenv("REKEP_VLM_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    service = PolicyService(load_config(), assume_grasp_success=True)
+    assert service.policy._assume_grasp_success is True

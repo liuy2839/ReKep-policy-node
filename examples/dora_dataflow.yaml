@@ -1,0 +1,79 @@
+# ReKep 策略的 Dora 对接示例数据流（只描述协议，不绑定任何 benchmark）。
+#
+# 用法：
+#   1. 把 host_bridge 的 path/args 换成你的桥接/仿真/机器人节点；
+#   2. 按该节点实际发布的端口名对齐 configs/policy.yaml 的 dora: 段；
+#   3. 在仓库根目录执行：dora run examples/dora_dataflow.yaml
+#
+# 策略进程由数据流拉起：python -m rekep_policy dora --config configs/policy.yaml
+
+nodes:
+  - id: host_bridge
+    path: <HOST_NODE_BIN>
+    args: []
+    inputs:
+      action:
+        source: rekep_policy/action
+        queue_size: 32
+      policy_state:
+        source: rekep_policy/policy_state
+        queue_size: 32
+      policy_error:
+        source: rekep_policy/policy_error
+        queue_size: 32
+      policy_command_status:
+        source: rekep_policy/policy_command_status
+        queue_size: 32
+    outputs:
+      - policy_command
+      - proprio_state
+      # 默认 policy.yaml 为 scene_objects 感知，故示例启用该通道
+      - scene_objects
+      # 可选：按 configs/policy.yaml 的 dora.inputs 配置启用
+      - image/head
+      - depth/head
+      - camera_info
+      - grasp_feedback
+      - benchmark_result
+
+  - id: rekep_policy
+    path: <POLICY_ENV>/bin/python
+    args: -m rekep_policy dora --config configs/policy.yaml
+    inputs:
+      # 心跳/看门狗：驱动等待观测/确认/推理的超时检查
+      tick: dora/timer/millis/20
+      # 生命周期命令：start / set_instruction / reset_scene / reset /
+      # pause / resume / stop / describe（Forge PolicyCommand 或通用 JSON）
+      policy_command:
+        source: host_bridge/policy_command
+        # episode 边界会连发 start/set_instruction/reset_scene，必须加深队列
+        queue_size: 32
+      # 本体状态：Forge JointState（name + position）或通用数值数组/JSON
+      proprio_state:
+        source: host_bridge/proprio_state
+        queue_size: 1
+      # 场景物体位姿（单行 JSON 文本；默认 configs/policy.yaml 的 dora.inputs.extras 启用）
+      scene_objects:
+        source: host_bridge/scene_objects
+        queue_size: 1
+      # 以下按 configs/policy.yaml 的 dora.inputs.images/depths/extras 映射启用：
+      # image/head:
+      #   source: host_bridge/image/head
+      #   queue_size: 1
+      # depth/head:
+      #   source: host_bridge/depth/head
+      #   queue_size: 1
+      # camera_info:
+      #   source: host_bridge/camera_info      # 单行 JSON 文本
+      #   queue_size: 1
+      # grasp_feedback:
+      #   source: host_bridge/grasp_feedback   # {"ok": true/false}（assume_grasp_success=false 时）
+      #   queue_size: 1
+      benchmark_result:
+        source: host_bridge/benchmark_result
+        queue_size: 32
+    outputs:
+      - action
+      - policy_state
+      - policy_error
+      - policy_command_status

@@ -61,3 +61,51 @@ sim:
   # video_dir: ../.rekep-artifacts/videos
   bounds_min: [0.10, -0.50, 0.0]
   bounds_max: [0.85, 0.45, 1.20]
+
+# Dora 数据流对接（python -m rekep_policy dora --config configs/policy.yaml）。
+# 与任何 benchmark 无关：端口名、观测通道、状态分量名、输出格式都可改。
+dora:
+  node:
+    # 必须与上游 PolicyCommand.policy_id 逐字一致；不一致的命令会被忽略。
+    policy_id: default
+    auto_start: false
+    # true：夹爪闭合后按抓取成功推进（宿主无反馈时默认）；false：用 grasp_feedback 回告
+    assume_grasp_success: true
+    # 每帧动作的 JointCommand.effort 全填哨兵（仅特定评测端需要）
+    emit_chunk_end: false
+    chunk_end_sentinel: 1.0
+  inputs:
+    tick: tick
+    # 生命周期命令：Forge PolicyCommand 或 JSON
+    # start / set_instruction / reset_scene / reset / pause / resume / stop / describe
+    command: policy_command
+    # 本体状态：Forge JointState（name + position）或通用数值数组/JSON
+    state: proprio_state
+    result: benchmark_result
+    # 抓取反馈 {"ok": bool}；空字符串禁用该端口
+    grasp_feedback: grasp_feedback
+    # Dora 端口 → Observation.images / depths / 附加字段（可任意增删）
+    images: {}
+    #   image/head: image/head
+    depths: {}
+    #   depth/head: depth/head
+    extras:
+      scene_objects: scene_objects
+    #   camera_info: camera_info
+  outputs:
+    action: action
+    # auto：有 forge-msgs 发 JointCommand，否则回退 JSON；可选 joint_command / json / array
+    action_format: auto
+    state: policy_state
+    error: policy_error
+    status: policy_command_status
+  observation:
+    # 空 = 用输入 JointState 自带的 name；非空 = 要求输入 name 逐字一致/按此命名
+    state_names: []
+    # legacy_lockstep（默认，隐式确认）| correlated_observation（严格身份 + last_action_id）
+    synchronization: legacy_lockstep
+  runtime:
+    inference_deadline_ms: 120000
+    feedback_timeout_ms: 5000
+    observation_timeout_ms: 60000
+    exit_on_result: true

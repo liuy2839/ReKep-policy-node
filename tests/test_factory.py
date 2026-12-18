@@ -38,7 +38,31 @@ def test_policy_has_no_host_specific_imports():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1] / "src" / "rekep_policy"
+    dora_dir = root / "dora"
     forbidden = ("dora", "forge", "robodojo", "benchmark")
+    offenders = []
+    for path in root.rglob("*.py"):
+        if dora_dir in path.parents:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            for name in names:
+                if any(token in name.lower() for token in forbidden):
+                    offenders.append(f"{path.name}: {name}")
+    assert not offenders, offenders
+
+
+def test_dora_adapter_has_no_benchmark_specific_imports():
+    import ast
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "src" / "rekep_policy" / "dora"
+    forbidden = ("robodojo", "libero", "robotwin")
     offenders = []
     for path in root.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))

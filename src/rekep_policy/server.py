@@ -32,11 +32,17 @@ from .schema import observation_from_payload
 class PolicyService:
     """一个进程内策略实例 + 串行化调用（策略本身不是线程安全的）。"""
 
-    def __init__(self, config: PolicyConfig, *, log: Any = print) -> None:
+    def __init__(
+        self,
+        config: PolicyConfig,
+        *,
+        log: Any = print,
+        assume_grasp_success: bool = False,
+    ) -> None:
         self.config = config
         self._log = log or (lambda _m: None)
         self.policy = build_policy(
-            config, log=self._log, assume_grasp_success=False
+            config, log=self._log, assume_grasp_success=assume_grasp_success
         )
         self.lock = threading.Lock()
         self.instruction = config.instruction

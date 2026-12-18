@@ -2,14 +2,15 @@
 
 一个可独立调用、独立运行的 ReKep 策略节点：输入观测，输出动作。
 
-节点自带 VLM 约束生成、AST 安全沙箱、子目标/路径求解与可选的 MuJoCo 运行器，
-不依赖 dora / Forge / benchmark。既可以嵌入宿主进程作为算法接口，也可以作为
-HTTP 推理节点单独启动。
+节点自带 VLM 约束生成、AST 安全沙箱、子目标/路径求解与可选的 MuJoCo 运行器。
+核心算法层不依赖 dora / Forge / benchmark；既可以嵌入宿主进程作为算法接口，
+也可以作为 HTTP 推理节点或 Dora 数据流节点单独启动。
 
 | 调用方式 | 入口 | 适用场景 |
 | --- | --- | --- |
 | Python 嵌入 | `build_policy(config).act(observation)` | 宿主已有仿真/机器人循环 |
 | HTTP 推理节点 | `python -m rekep_policy serve` | 跨语言、跨进程、远程调用 |
+| Dora 对接 | `python -m rekep_policy dora --config configs/policy.yaml` | 被 Dora 数据流拉起推理（Forge/通用 JSON 端口可配） |
 | 独立仿真 | `python -m rekep_policy run` | 不接任何 benchmark，直接验证策略 |
 | 只推理 | `python -m rekep_policy plan` | 生成/检查约束计划，不执行 |
 
@@ -57,6 +58,9 @@ pip install -e ".[vlm]"
 # DINOv2 视觉感知
 pip install -e ".[dino]"
 
+# Dora 对接（Forge 消息 + Arrow；forge-msgs 需要 Python ≥ 3.11）
+pip install -e ".[dora]"
+
 # 独立 MuJoCo 运行器（Linux headless 还需系统库 libEGL.so.1）
 pip install -e ".[sim]"
 
@@ -97,6 +101,11 @@ MUJOCO_GL=disable python -m rekep_policy run -i "pick the red cube and place it 
 
 # 4) 启动 HTTP 推理节点
 python -m rekep_policy serve --host 127.0.0.1 --port 8080
+
+# 5) Dora 对接：离线校验配置（不连 dora / 不建模型）
+python -m rekep_policy dora --config configs/policy.yaml --check-config
+# 在 Dora 数据流里被拉起推理（见 examples/dora_dataflow.yaml）
+python -m rekep_policy dora --config configs/policy.yaml
 ```
 
 ## Python 接口
@@ -179,6 +188,39 @@ GET  /v1/state               → 最近计划 / 阶段事件 / last_intent
 
 服务端一个进程只持有一个策略实例，请求用锁串行化；需要并行请启动多个进程。
 
+## Dora 对接
+
+`src/rekep_policy/dora/` 是策略与 Dora 数据流之间的可选对接层；端口名、观测映射、
+同步模式和超时都在现有 `configs/policy.yaml` 的 `dora:` 段配置，不绑定任何
+benchmark。其余核心策略模块仍不导入 dora / forge / benchmark。
+
+| 方向 | 默认端口 | 消息 |
+| --- | --- | --- |
+| 入 | `policy_command` | Forge `PolicyCommand` 或 JSON：`start / set_instruction / reset_scene / reset / pause / resume / stop / describe` |
+| 入 | `proprio_state` | Forge `JointState`（`name` + `position`）或通用数值数组/JSON |
+| 入 | `image/*` / `depth/*` / 附加观测端口 | 按 `dora.inputs` 映射到 `Observation.images` / `depths` / `scene_objects` 等 |
+| 入 | `grasp_feedback` | `{"ok": bool}`；`assume_grasp_success=false` 时回告抓取结果 |
+| 入 | `tick` | 心跳，驱动推理结果轮询与超时检查 |
+| 入 | `benchmark_result` | 回合结束信号（`exit_on_result` 控制是否退出） |
+| 出 | `action` | 默认 Forge `JointCommand`（`name/position` 按 profile），无 forge-msgs 回退 JSON |
+| 出 | `policy_state` | JSON：状态机相位、身份、计划摘要、动作 id |
+| 出 | `policy_error` | JSON：错误码/消息/身份；策略失败后停发动作 |
+| 出 | `policy_command_status` | 命令回执（Forge `PolicyCommandStatus`），含 `describe` 握手契约 |
+
+- **被数据流拉起**：`args: -m rekep_policy dora --config configs/policy.yaml`
+  （也可用已安装的 `rekep-policy-node dora ...`）。
+- **观测驱动**：配置的状态 + 相机/深度/附加端口收齐才算一帧，一帧至多推理一次、
+  产出一个动作；推理在单后台线程执行，不阻塞事件循环。
+- **同步模式**：`legacy_lockstep`（下一帧完整观测隐式确认上一动作）或
+  `correlated_observation`（按 `episode_id/epoch/obs_id/step_id/instruction_version`
+  严格对齐并校验 `last_action_id`）。跨端口乱序到达的观测在 reset 绑定身份后回放。
+- **抓取反馈**：默认 `assume_grasp_success: true`（无反馈宿主）；置 `false` 后由
+  `grasp_feedback` 端口回告，或由后续观测携带。
+- **输出格式**：`dora.outputs.action_format` 为 `auto` / `joint_command` / `json` / `array`。
+- 完整字段与协议见 [configs/policy.yaml](configs/policy.yaml)、
+  [examples/dora_dataflow.yaml](examples/dora_dataflow.yaml) 与
+  [docs/integration.md](docs/integration.md)。
+
 ## 配置
 
 [`configs/policy.yaml`](configs/policy.yaml) 分四块：
@@ -225,11 +267,17 @@ src/rekep_policy/
 ├── config.py          YAML 配置
 ├── ik.py              StubIK / ObjectIK
 ├── server.py          HTTP 推理节点
-├── cli.py             info / doctor / plan / run / serve
+├── cli.py             info / doctor / plan / run / serve / dora
+├── dora/              可选 Dora 对接子包（不导入 benchmark）
+│   ├── config.py      policy.yaml 的 dora: 段（端口/观测映射/同步/超时）
+│   ├── messages.py    Arrow / Forge 消息编解码与通用 JSON 回退
+│   ├── runtime.py     观测装配、生命周期、单后台推理与错误上报
+│   └── main.py        Dora 事件循环与 CLI
 └── sim/               MuJoCo 环境、运行器、成功判定
 third_party/rekep-ref/ 随包的参考算法模块（MIT）
-configs/               policy.yaml + 机器人 profile
+configs/               policy.yaml（含 dora: 段）+ 机器人 profile
 assets/franka-panda/   MuJoCo 场景（Menagerie）
+examples/              HTTP / MuJoCo / Dora 数据流示例
 tests/                 纯逻辑测试（不依赖 MuJoCo/权重）
 ```
 
@@ -241,7 +289,8 @@ pytest -q
 ```
 
 覆盖：沙箱白名单、模板计划与目标选择、计划缓存、路径插值兜底、姿态投影、
-region 关键词、策略状态机、执行器抓取→释放时序、HTTP 服务的 plan/health。
+region 关键词、策略状态机、执行器抓取→释放时序、HTTP 服务的 plan/health，
+以及 Dora 配置校验、Forge/JSON 消息编解码、生命周期与身份对齐、超时与错误上报。
 
 MuJoCo 与 DINOv2 相关路径标记为可选；完整仿真冒烟：
 
@@ -252,9 +301,12 @@ python -m rekep_policy run -i "pick the red cube and place it in the blue region
 
 ## 边界
 
-- 本仓只提供策略节点/算法接口/HTTP 服务，不包含任何 benchmark 适配代码。
-  宿主只需把观测填成 `Observation`，再把 `PolicyAction.values` 映射回自己的
-  动作向量（见 [docs/integration.md](docs/integration.md)）。
+- 本仓不包含任何 benchmark 适配代码。宿主只需把观测填成 `Observation`，
+  再把 `PolicyAction.values` 映射回自己的动作向量（见
+  [docs/integration.md](docs/integration.md)）。
+- Dora 对接在 `src/rekep_policy/dora/` 子包中：端口名、观测通道与状态名全部可配，
+  不硬编码任何 benchmark 的相机/动作/状态布局；核心策略模块的 AST 边界测试保证
+  它们不导入 dora / forge / benchmark，Dora 子包也单独检查不导入 benchmark。
 - 仿真运行器是验证手段，不是策略的一部分；真机只需实现观测/动作两端映射。
 - `third_party/rekep-ref` 是随仓库固定版本的参考算法，不自动跟随外部更新；
   升级见 [third_party/rekep-ref/UPSTREAM.md](third_party/rekep-ref/UPSTREAM.md)。
