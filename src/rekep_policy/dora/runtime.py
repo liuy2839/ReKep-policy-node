@@ -260,7 +260,7 @@ class DoraPolicyRuntime:
         )
 
     # --------------------------------------------------------------- failures
-    def _invalidate(self, *, clear_history: bool = False) -> None:
+    def _invalidate(self) -> None:
         self.generation += 1
         self.active_token = None
         self.inference_started = None
@@ -269,9 +269,14 @@ class DoraPolicyRuntime:
         self.wait_started = None
         self.legacy_parts.clear()
         self.legacy_fresh.clear()
+        self.legacy_step = 0
         self.strict_parts.clear()
-        if clear_history:
-            self.history.clear()
+        self.legacy_early.clear()
+        self.early_parts.clear()
+        self.next_step = 0
+        self.history.clear()
+        self._last_plan_id = None
+        self._last_plan = None
 
     def _fail(self, code: str, message: str, *, policy_code: str | None = None) -> None:
         if self.failed:
@@ -452,8 +457,9 @@ class DoraPolicyRuntime:
                 self._emit_command_status(command, request_id, "error", "policy error")
                 return
             self.instruction = instruction
+            self._invalidate()
+            self._static_obs.clear()
             self._update_static_obs(inputs)
-            self._invalidate(clear_history=True)
             self.needs_reset = True
             if identity is not None:
                 self.failure_identity = identity
@@ -482,6 +488,7 @@ class DoraPolicyRuntime:
                 self._emit_command_status(command, request_id, "error", "invalid context")
                 return
             instruction = inputs.get("instruction")
+            instruction_changed = False
             if isinstance(instruction, str) and instruction.strip():
                 try:
                     self._set_service_instruction(instruction)
@@ -490,8 +497,11 @@ class DoraPolicyRuntime:
                     self._emit_command_status(command, request_id, "error", "policy error")
                     return
                 self.instruction = instruction
+                instruction_changed = True
             else:
                 self.instruction = str(self.instruction or getattr(self.service, "instruction", "") or "")
+            if instruction_changed:
+                self._static_obs.clear()
             self._update_static_obs(inputs)
             if not self.config.observation.require_identity:
                 epoch = uuid4().hex
@@ -503,13 +513,12 @@ class DoraPolicyRuntime:
                 and identity.epoch != self.binding.epoch
             ):
                 self.retired_epochs.add(self.binding.epoch)
-            self.binding = identity
-            self.failure_identity = identity
-            self.next_step = identity.step_id if identity is not None else 0
-            self.legacy_step = 0
-            if self.resume_required and not self.config.observation.require_identity:
-                self.legacy_early.clear()
-                self.early_parts.clear()
+            eligible_early: dict[str, tuple[Any, dict[str, Any]]] = {}
+            if not self.config.observation.require_identity:
+                if not self.resume_required:
+                    eligible_early = dict(self.legacy_early)
+            elif identity is not None:
+                eligible_early = dict(self.early_parts.get(identity, {}))
             try:
                 self._call_service_reset(
                     instruction if isinstance(instruction, str) and instruction.strip() else None
@@ -518,7 +527,16 @@ class DoraPolicyRuntime:
                 self._handle_policy_exception(exc)
                 self._emit_command_status(command, request_id, "error", "policy error")
                 return
-            self._invalidate(clear_history=True)
+            self._invalidate()
+            if eligible_early:
+                if self.config.observation.require_identity and identity is not None:
+                    self.early_parts[identity] = eligible_early
+                elif not self.config.observation.require_identity:
+                    self.legacy_early = eligible_early
+            self.binding = identity
+            self.failure_identity = identity
+            self.next_step = identity.step_id if identity is not None else 0
+            self.legacy_step = 0
             self.failed = False
             self.needs_reset = False
             self.resume_required = False
@@ -544,8 +562,6 @@ class DoraPolicyRuntime:
             self.resume_requires_fresh_identity = True
             self.needs_reset = True
             self._invalidate()
-            self.early_parts.clear()
-            self.legacy_early.clear()
             self._state("PAUSED")
             self._emit_command_status(command, request_id, "done")
         elif command == "resume":
@@ -558,9 +574,7 @@ class DoraPolicyRuntime:
         elif command == "stop":
             self.running = False
             self.needs_reset = True
-            self._invalidate(clear_history=True)
-            self.early_parts.clear()
-            self.legacy_early.clear()
+            self._invalidate()
             self._state("STOPPED")
             self._emit_command_status(command, request_id, "done")
         else:
@@ -701,6 +715,8 @@ class DoraPolicyRuntime:
             self._accept_observation(record)
 
     def _observe_correlated(self, port: str, value: Any, metadata: dict[str, Any]) -> None:
+        if self.failed:
+            return
         try:
             candidate = Identity.parse(metadata)
         except ValueError as exc:
@@ -724,8 +740,6 @@ class DoraPolicyRuntime:
             if len(self.early_parts) >= 8 and candidate not in self.early_parts:
                 del self.early_parts[next(iter(self.early_parts))]
             self.early_parts.setdefault(candidate, {}).setdefault(port, (value, metadata))
-            return
-        if self.failed:
             return
         if self.pending is None and (self.latest is not None or self.active_token is not None):
             return
@@ -982,9 +996,7 @@ class DoraPolicyRuntime:
     def result(self) -> None:
         self.running = False
         self.needs_reset = True
-        self._invalidate(clear_history=True)
-        self.early_parts.clear()
-        self.legacy_early.clear()
+        self._invalidate()
         self._state("DONE")
 
     def close(self) -> None:

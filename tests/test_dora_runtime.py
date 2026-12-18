@@ -455,3 +455,97 @@ def test_unsupported_command_and_result_end_state():
     runtime2.result()
     assert runtime2.phase == "DONE"
     assert sent(outputs2, "policy_state")[-1]["state"] == "DONE"
+
+
+def test_new_instruction_clears_previous_task_plan_history_and_static_obs():
+    runtime, _service, worker, outputs, _clock = make_rig(make_config(include_ports=False))
+    runtime.command("default", "start", {})
+    runtime.command(
+        "default",
+        "set_instruction",
+        {"instruction": "task1", "scene_objects": SCENE_OBJECTS},
+    )
+    runtime.command("default", "reset_scene", {})
+    runtime.observe("proprio_state", STATE, {})
+    assert len(worker.jobs) == 1
+    assert worker.jobs[0][1]["scene_objects"] == SCENE_OBJECTS
+    worker.complete(action_response(plan={
+        "plan_id": "old-plan",
+        "num_stages": 2,
+        "source": "template",
+        "grasp_keypoints": [0, -1],
+        "release_keypoints": [-1, 0],
+    }))
+    runtime.tick()
+    assert sent(outputs, "policy_state")[-1]["plan"]["plan_id"] == "old-plan"
+    runtime.observe("proprio_state", STATE, {})
+    assert len(runtime.history) == 1
+
+    outputs.clear()
+    runtime.command("default", "set_instruction", {"instruction": "task2"})
+    assert runtime._last_plan is None
+    assert len(runtime.history) == 0
+    assert "plan" not in sent(outputs, "policy_state")[-1]
+
+    # 旧任务尚未返回的后台结果即使完成，也不能触发新任务动作。
+    worker.complete(action_response())
+    runtime.tick()
+    runtime.command("default", "reset_scene", {})
+    runtime.observe("proprio_state", STATE, {})
+    payload = worker.jobs[-1][1]
+    assert "scene_objects" not in payload
+    assert "plan" not in sent(outputs, "policy_state")[-1]
+
+
+def test_early_observations_from_previous_task_are_not_replayed():
+    legacy, _service, worker, _outputs, _clock = make_rig()
+    legacy.command("default", "start", {})
+    feed_frame(legacy)
+    assert legacy.legacy_early
+    assert worker.jobs == []
+    legacy.command("default", "set_instruction", {"instruction": "task1"})
+    assert legacy.legacy_early == {}
+    legacy.command("default", "reset_scene", {})
+    assert worker.jobs == []
+
+    strict, _service2, worker2, _outputs2, _clock2 = make_rig(
+        make_config(sync="correlated_observation")
+    )
+    strict.command("default", "start", {})
+    feed_frame(strict, metadata=identity(0, episode="old-task"))
+    assert strict.early_parts
+    assert worker2.jobs == []
+    strict.command("default", "set_instruction", {"instruction": "task2"})
+    assert strict.early_parts == {}
+    strict.command("default", "reset_scene", identity(0, episode="old-task"))
+    assert worker2.jobs == []
+
+
+def test_failure_clears_task_history_plan_and_ignores_late_observations():
+    runtime, _service, worker, outputs, _clock = make_rig(
+        make_config(sync="correlated_observation")
+    )
+    runtime.command("default", "start", {})
+    runtime.command("default", "set_instruction", {"instruction": "task1"})
+    runtime.command("default", "reset_scene", identity(0))
+    feed_frame(runtime, metadata=identity(0))
+    worker.complete(action_response())
+    runtime.tick()
+    action_id = [m for p, _, m in outputs if p == "action"][-1]["action_id"]
+    feed_frame(runtime, metadata=identity(1), last_action_id=action_id)
+    assert len(runtime.history) == 1
+    assert runtime._last_plan is not None
+    worker.complete(action_response())
+    runtime.tick()
+
+    feed_frame(runtime, metadata=identity(2), last_action_id="wrong-action")
+    assert runtime.failed
+    assert sent(outputs, "policy_error")[-1]["code"] == "invalid_feedback"
+    assert len(runtime.history) == 0
+    assert runtime._last_plan is None
+    assert runtime.early_parts == {}
+
+    jobs_before = len(worker.jobs)
+    feed_frame(runtime, metadata=identity(3))
+    assert len(runtime.early_parts) == 0
+    assert len(worker.jobs) == jobs_before
