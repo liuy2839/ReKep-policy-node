@@ -299,6 +299,37 @@ pip install -e ".[sim]"
 python -m rekep_policy run -i "pick the red cube and place it in the blue region" --no-video
 ```
 
+## PAOS Node 打包
+
+Node 登记文件见 `node.json`（`operator-rekep-policy` / `0.1.0` / `linux` /
+`x86_64` / `directory_tar_gz`）。在 Linux x86_64 环境（如 WSL Ubuntu 或 Linux
+服务器）准备 Python 3.11+ 构建环境后执行：
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -U pip
+.venv/bin/pip install -e ".[dora]" pyinstaller
+bash scripts/build_bundle.sh
+```
+
+Windows 无法直接构建 Linux Node，可在 WSL Ubuntu 或 Linux 服务器中执行上述命令；
+若仓库位于 Windows 盘且已有 Windows `.venv`，建议将 Linux 虚拟环境建在仓库外，
+并用 `REKEP_NODE_PYTHON=/path/to/venv/bin/python bash scripts/build_bundle.sh`
+指定解释器。目标运行环境较旧（如 Ubuntu 24.04）时，应在同代 glibc 或容器中构建。
+
+脚本会用 PyInstaller 生成自带 Python、Dora/Forge 依赖和配置数据的目录包，运行包内
+`--check-config` 自检并校验归档布局，输出到：
+
+```text
+dist/release/operator-rekep-policy-0.1.0-linux-x86_64.tar.gz
+dist/release/operator-rekep-policy-0.1.0-linux-x86_64.tar.gz.sha256
+```
+
+更新版本时同步修改 `pyproject.toml` 与 `node.json` 的版本、制品 ID 和 `bundle`
+路径；已发布版本不可覆盖。可用 `REKEP_NODE_PYTHON` 指定现有构建解释器，或用
+`REKEP_NODE_BUNDLE_OUTPUT_DIR` 指定其他输出目录。PAOS 平台页面上传与审核步骤见平台
+`node-registration.md` 文档；页面登记不需要上传 `node.json`。
+
 ## 边界
 
 - 本仓不包含任何 benchmark 适配代码。宿主只需把观测填成 `Observation`，

@@ -1,0 +1,16 @@
+{
+  "kind": "node",
+  "name": "operator-rekep-policy",
+  "version": "0.1.0",
+  "bundle": "./dist/release/operator-rekep-policy-0.1.0-linux-x86_64.tar.gz",
+  "metadata": {
+    "artifact_id": "operator-rekep-policy-0.1.0-linux-x86_64",
+    "node_type": "operator",
+    "repository": "operator-rekep-policy",
+    "github_url": "https://github.com/liuy2839/ReKep-policy-node",
+    "platform": "linux",
+    "arch": "x86_64",
+    "artifact_type": "directory_tar_gz",
+    "entrypoint": "operator-rekep-policy"
+  }
+}
